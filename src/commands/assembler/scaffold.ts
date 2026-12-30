@@ -14,12 +14,12 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
-import { execLogged } from "../lib/env"
+import { execLogged } from "../../lib/env"
 import {
   CLI_PACKAGE_NAME,
   INNATE_SCOPE,
   latestPublishedVersion,
-} from "./registry"
+} from "../registry/registry"
 
 export type ScaffoldTemplate = "iframe" | "domain"
 

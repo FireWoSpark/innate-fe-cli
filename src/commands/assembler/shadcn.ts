@@ -11,7 +11,7 @@
 import { execSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { getRepoRoot } from "../root"
+import { getRepoRoot } from "../../root"
 
 /**
  * 本仓库自研文件：不是 shadcn 原语（上游没有同名 recipe），
@@ -286,7 +286,7 @@ function locateUiPackage(): {
   const uiDir = repoRoot ? join(repoRoot, "packages", "ui") : undefined
   if (!uiDir || !existsSync(join(uiDir, "components.json"))) {
     throw new Error(
-      "找不到 packages/ui/components.json。请在 innate-fe-base 仓库内运行，或传 --root <dir>。"
+      "找不到 packages/ui/components.json。请在 innate-fe 基础仓内运行，或传 --root <dir>。"
     )
   }
   return {
@@ -392,7 +392,7 @@ export async function runShadcn(args: string[]): Promise<void> {
         `[shadcn] ${failed.length} 个组件更新失败: ${failed.join(", ")}`
       )
       console.error(
-        "  若其中文件是本仓库自研（上游没有 recipe），把它们登记到 commands/shadcn.ts 的 VENDORED_UI_FILES。"
+        "  若其中文件是本仓库自研（上游没有 recipe），把它们登记到 commands/assembler/shadcn.ts 的 VENDORED_UI_FILES。"
       )
       process.exit(1)
     }

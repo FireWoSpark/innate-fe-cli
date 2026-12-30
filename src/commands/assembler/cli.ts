@@ -1,6 +1,6 @@
 /**
  * 一键编排：scan / build / import / assemble / all。
- * gen 的完整入口在 commands/gen.ts（`innate-fe-cli gen`）。
+ * gen 的完整入口在 commands/assembler/gen.ts（`innate-fe-cli gen`）。
  * `all` 仍走这里的 cmdGen，保留 --dry-run。
  *
  * 环境侧的命令（doctor / setup / init / release）各自独立：
@@ -11,20 +11,20 @@
  */
 import { existsSync, readdirSync } from "node:fs"
 import { relative } from "node:path"
-import { applyProfile, isAllProfile } from "../lib/packaging"
+import { applyProfile, isAllProfile } from "../../lib/packaging"
 import {
   catalogIframePlugins,
   scanRepoIframePlugins,
   selectIframeRuntimeForProfile,
-} from "../lib/catalog"
+} from "../../lib/catalog"
 import {
   checkGenerated,
   expectedDomainIdsForCheck,
   packedIdsForProfile,
   scanDomains,
   writeGenerated,
-} from "../lib/registry"
-import { importStaticPlugin, removeStaticPlugin } from "../lib/import-static"
+} from "../../lib/registry"
+import { importStaticPlugin, removeStaticPlugin } from "../../lib/import-static"
 import { runPrepare } from "./prepare"
 import { runDev } from "./dev"
 import {
@@ -40,7 +40,7 @@ import { runDoctor } from "./doctor"
 import { runSetup } from "./setup"
 import { runScaffold } from "./scaffold"
 import { runRelease } from "./release"
-import { getRepoRoot } from "../root"
+import { getRepoRoot } from "../../root"
 
 interface CliFlags extends BuildFlags {
   from?: string
@@ -262,8 +262,9 @@ function cmdGen(flags: CliFlags): void {
 }
 
 export function printCliUsage(code = 0): never {
-  console.log(`用法: innate-fe-cli <scan|gen|dev|prepare|verify-flags|verify-store|build|preview|import|assemble|all|pages|shadcn|registry|install|fe-root|doctor|setup|init|release> [flags]
+  console.log(`用法: innate-fe-cli <scan|gen|dev|prepare|verify-flags|verify-store|build|preview|import|assemble|all|pages|shadcn|registry|install|fe-root|doctor|setup|init|release|version> [flags]
 
+  version                        打印 CLI 版本（也可用 --version / -v）
   gen [--profile empty|admin|iframe-apps|apps|e2e|all] [--refresh] [--check] [--watch] [--skip-apply] [--plugin-file <path>]...
   dev [--profile empty|admin|iframe-apps|apps|e2e|all] [--plugin-file <path>]... [--dry-run] [--skip-store-check]
   prepare [--profile <name>] [--id <iframe-id>]... [--force] [--dry-run]

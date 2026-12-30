@@ -35,7 +35,7 @@ import {
   type IframeSelect,
   type PackagingProfile,
   type PackagingRegistryFile,
-} from "../../../packages/plugin-protocol/src/index.ts"
+} from "./plugin-protocol"
 
 export {
   ALL_PROFILE,

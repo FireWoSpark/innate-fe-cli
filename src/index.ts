@@ -2,22 +2,23 @@
 /**
  * innate-fe-cli — webshell 插件打包 / 编排 CLI（bun）。
  *
- *   bun innate-fe-cli/src/index.ts <scan|gen|dev|prepare|verify-flags|verify-store|build|preview|import|assemble|all|pages|shadcn|registry>
- *   bun run --cwd innate-fe-cli build:exe   # → bin/innate-fe-cli
+ *   bun src/index.ts <scan|gen|dev|prepare|verify-flags|verify-store|build|preview|import|assemble|all|pages|shadcn|registry>
+ *   bun run build:exe   # → dist/innate-fe-cli
  */
 import { resolve } from "node:path"
-import { printCliUsage, runCli } from "./commands/cli"
-import { runDev } from "./commands/dev"
-import { runGen } from "./commands/gen"
-import { runPrepare } from "./commands/prepare"
-import { runVerifyFlags } from "./commands/verify-flags"
-import { runVerifyStore } from "./commands/verify-store"
-import { runPages } from "./commands/pages"
-import { runRegistry } from "./commands/registry"
-import { runInstall } from "./commands/install"
-import { runFeRoot } from "./commands/fe-root"
-import { runShadcn } from "./commands/shadcn"
+import { printCliUsage, runCli } from "./commands/assembler/cli"
+import { runDev } from "./commands/assembler/dev"
+import { runGen } from "./commands/assembler/gen"
+import { runPrepare } from "./commands/assembler/prepare"
+import { runVerifyFlags } from "./commands/assembler/verify-flags"
+import { runVerifyStore } from "./commands/assembler/verify-store"
+import { runPages } from "./commands/assembler/pages"
+import { runRegistry } from "./commands/registry/registry"
+import { runInstall } from "./commands/registry/install"
+import { runFeRoot } from "./commands/registry/fe-root"
+import { runShadcn } from "./commands/assembler/shadcn"
 import { setRepoRoot } from "./root"
+import { cliVersionLine } from "./version"
 
 function takeRoot(args: string[]): { root?: string; rest: string[] } {
   const i = args.indexOf("--root")
@@ -39,8 +40,16 @@ async function main(): Promise<void> {
   if (root) setRepoRoot(resolve(root))
 
   if (rest[0] === "--help" || rest[0] === "-h") printCliUsage(0)
+  if (rest[0] === "--version" || rest[0] === "-v") {
+    console.log(cliVersionLine())
+    return
+  }
 
   const sub = firstSub(rest)
+  if (sub === "version") {
+    console.log(cliVersionLine())
+    return
+  }
   if (sub === "verify-flags" || sub === "verify") {
     await runVerifyFlags(rest)
     return

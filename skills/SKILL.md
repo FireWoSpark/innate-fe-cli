@@ -1,143 +1,189 @@
 ---
 name: innate-fe-cli
 description: >
-  innate-fe-cli packaging / orchestration: bootstrap (doctor / setup / init /
-  release), profile selection (scan / gen / dev / prepare / verify-flags),
-  static import, build / assemble / preview, private registry and consumer
-  install, global CLI. innate-fe-cli 打包 / 编排 CLI 使用技能。触发词：装环境、
-  环境体检、doctor、setup、一键安装、init 建项目、脚手架、release 发布、
-  gen 接缝、选包、打包、prepare、import 插件、verify-flags、verify-store、
-  pnpm store、.pnpm-store、store 去重、registry、verdaccio、私有源、
-  install 接入、fe-root、全局 CLI。
+  innate-fe-cli: manage the private npm registry and the full lifecycle of
+  innate-fe projects — create (doctor / setup / init), assemble (profile
+  gen / dev / prepare / build / assemble), release & CI (release, registry
+  publish, workflow templates). 管理私有 npm 源与 innate-fe 项目全生命周期：
+  创建 → 组装 → 发布 → CI。触发词：registry、verdaccio、私有源、publish、
+  install 接入、fe-root、doctor、setup、init、release、profile、gen 接缝、
+  选包、dev、prepare、build、assemble、verify、CI、全局 CLI、--version。
   新建插件用 fe-starter，primitive 用 fe-ui，验证用 fe-verify。
 disable-model-invocation: true
 ---
 
-# innate-fe-cli — 打包 / 编排 CLI
+# innate-fe-cli — 安装检查 / 私有源 / 组装
 
-选包、接缝、静态产物、私有源的唯一组装入口；**零到一（体检 / 装环境 / 建项目 / 发布）也在本技能**。**通用约束见 `fe-overview`**（§4 选包分层、§7 事实源纪律）；跨仓命令见 [`../fe-overview/references/repo-map.md`](../fe-overview/references/repo-map.md)。本技能只做任务 → 命令路由与常见坑。
+事实源：registry 与基础仓定位见 `README-ZH.md`；其余命令的 flag 见 `innate-fe-cli --help`（`src/index.ts` usage）；文档索引 `docs/README.md`。通用约束见 `fe-overview`；跨仓命令见 [`../fe-overview/references/repo-map.md`](../fe-overview/references/repo-map.md)。
 
-## 何时使用
+调用：`innate-fe-cli <cmd> [--profile <name>] [--root <基础仓>]`。
+基础仓定位：`--root` > `INNATE_FE_ROOT` > 配置（`fe-root set`）> 当前目录上溯 > 默认 `<CLI 仓库根>/../innate-fe` > 自动发现——完整顺序见 README-ZH「基础仓定位」。
 
-- 跑 `innate-fe-cli` 子命令（全表见 §2）；排查选包 / 接缝 / 打包问题（生成物不一致、死开关、锁文件漂移）。
-- **零到一**：新机器装环境（`doctor` / `setup`）、从零建项目（`init`）、一键发布（`release`）——见 §2b。
-- 装全局命令、消费方接入私有源、`fe-starter` 起壳验证。
-- 不建新插件（`fe-starter`）、不动 `@innate/ui` primitive（`fe-ui`，shadcn 只经根脚本 `pnpm ui:add` / `ui:update` / `ui:diff`）、不做验证闭环（`fe-verify`）。
+English version 见文末（English version at the end of this file）。
 
-## 必填输入
+## 1. 安装与检查
 
-```text
-任务: (见 §2 路由表；零到一四命令见 §2b)
-profile: (yaml 名字或 all；不确定先 scan)   # doctor/setup/init/release 不需要
-运行位置: (仓内自动向上找 plugins.registry.yaml | 仓外 --root <dir>)
-```
+**装（三选一）**
 
-## 工作流
+| 方式     | 命令                                                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 源码检出 | `bun install && bun run install:bin` → 装进 `~/.local/bin/innate-fe-cli`（覆盖旧版；交叉编译见 `docs/local-binary.md`）                    |
+| 私有源   | `innate-fe-cli registry start` 后 `npm install -g @innate/innate-fe-cli --registry http://127.0.0.1:4873`                                   |
+| 消费方   | 在消费方目录跑 `innate-fe-cli install`（CLI 写进 `devDependencies`，命令在 `node_modules/.bin/innate-fe-cli`）                              |
 
-### 1. 调用方式
+**检查**
 
 ```bash
-bun innate-fe-cli/src/index.ts <cmd> [--profile <name>]  # 框架仓根或任意子目录
-innate-fe <cmd> [--root <dir>]                           # 全局 binary（§5）；其余形式见 repo-map「命令」表
+innate-fe-cli --version     # 发布后应与 registry 的 dist-tags.latest 一致
+command -v innate-fe-cli    # 看实际路径；报「未知子命令」= PATH 上是旧版 → 重跑 bun run install:bin
+innate-fe-cli doctor        # 四层体检：工具链 / 私有源 / 工作区 / pnpm store，缺什么当场点名
 ```
 
-根脚本 `cli:build` / `ui:*` 是薄别名；没有 `dev:<profile>` 别名。
+机器与项目初始化另有三命令：`setup`（一键装环境，幂等）、`init`（脚手架新项目）、`release`（构建→校验→打包一键发布），flag 见 `--help`。
 
-### 2. 任务 → 命令路由
+## 2. 私有 npm 源（registry）
 
-flag 与说明的事实源 = `innate-fe-cli/README.md`「子命令」表。
+本地全局 Verdaccio：状态在 `~/.innate-fe-cli/verdaccio/`，所有检出共用同一份 storage / 账号。
 
-**零到一（环境与新项目）**——这四个命令不依赖 profile，面向「新机器 / 新同事 / 新项目」：
+| 任务                   | 命令                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 初始化 / 启停 / 状态   | `registry setup` · `registry start` · `registry stop` · `registry status`                                          |
+| 发布全部 `@innate/*`+CLI | `registry publish`（`--only ui,...` 指定包 · `--bump patch\|minor\|major` 升版本 · `--dry-run` 只打印）          |
+| 发远端 / 换发布身份    | `registry publish --url <url> --token <tok> [--publish-as @owner]`                                                |
+| 迁移旧实例             | `registry migrate --from <旧 .verdaccio 目录>`                                                                    |
+| 消费方写 `.npmrc`      | `registry init <消费方目录>`                                                                                      |
+| 消费方一站式接入       | `install`（发布 + 改写 `workspace:` + CLI 进 devDependencies；`--refresh` / `--no-publish` 为纯消费方模式）        |
+| 基础仓指针             | `fe-root show [--json]` · `fe-root set <dir>` · `fe-root unset`                                                   |
 
-| 任务                             | 命令（仓根）                                                  |
-| -------------------------------- | ------------------------------------------------------------- |
-| 环境体检（只读，缺什么怎么补）   | `doctor [--json]`                                             |
-| 一键装环境（幂等七步）           | `setup [--yes] [--dry-run] [--with-registry] [--dev]`         |
-| 脚手架新项目（iframe 或 domain） | `init <dir> --name <name> [--template domain] [--no-install]` |
-| 一键式发布（构建→校验→打包）     | `release [--profile <name>] [--to pages\|static\|none]`       |
+- **发布范围**：基础仓 `packages/` 下全部 `@innate/*`（含 `private: true`，发布时临时去掉）+ CLI 自己；在 CLI 仓根跑只发 CLI（不需要 `plugins.registry.yaml`）。
+- **发布前自动**：拓扑排序 → 展开 `workspace:*` → 跳过 registry 已有版本 → bump 后重建 bundle（保证 `--version` 是新号）。
+- **验证**：`innate-fe-cli --version`、`npm view @innate/innate-fe-cli --registry http://127.0.0.1:4873 versions`、临时目录 `npm install ... --registry ...` 装一次。
+- **常见坑**：`start` 首次 npx 下载依赖最多等 5 分钟；401 删 `~/.innate-fe-cli/verdaccio/auth.json` 重登；同版本冲突加 `--bump patch`；消费方 404 查 `.npmrc` 的 `@innate:registry` 是否指向私有源。
 
-**选包与组装**：
+细节与排错：[`docs/private-registry.md`](../docs/private-registry.md)。
 
-| 任务                               | 命令（仓根）                                                    |
-| ---------------------------------- | --------------------------------------------------------------- |
-| 看选包状态                         | `scan`                                                          |
-| 生成接缝（`--check` 只校验）       | `gen --profile <name>`                                          |
-| 本地开发（壳 `:4020`）             | `dev --profile <name>`                                          |
-| 静态 iframe 产物（`--force` 重建） | `prepare --profile <name>` 或 `--id <id>`                       |
-| 导入外部产物（根需 `index.html`）  | `import <id> --from <dir>`                                      |
-| 开关对账（拦未进包的死开关）       | `verify-flags [--profile <name>]`                               |
-| pnpm 全局 store 校验               | `verify-store`（`dev` 启动时自动跑，`--skip-store-check` 跳过） |
-| 打壳                               | `build [--profile <name>] [--with-standalone]`                  |
-| 组装 deploy/（`manifest.json`）    | `assemble [--bundle-domains]`                                   |
-| 一条龙打包 + 预览（`:4173`）       | `all [--profile <name>]` → `preview`                            |
-| 私有源（本地 Verdaccio）           | `registry setup/start/stop/status/publish/migrate/init`         |
-| 消费方接入私有源                   | `install`（在消费方目录跑）                                     |
-| 基础仓指针                         | `fe-root show / set <dir> / unset`                              |
+## 3. 组装不同项目（按 profile）
 
-profile 名单以**所在仓** `plugins.registry.yaml` 为准（框架仓 `empty` + `orders`，CLI 另合成 `all`；具名 profile 在 examples 仓）；顶层 `references:` 只是参考仓克隆指针，不参与选包。
+profile 名以**所在仓** `plugins.registry.yaml` 为准；在仓外跑加 `--root <基础仓>`。
 
-### 2b. 零到一：从「什么都没有」到「能跑起来」
+| 目标                           | 命令                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| 看选包状态                     | `scan`                                                                          |
+| 生成接缝（`--check` 只校验）   | `gen --profile <name>`                                                          |
+| 本地开发（壳 `:4020` + iframe）| `dev --profile <name>`（`--dry-run` 只打印计划，`--skip-store-check` 临时跳过 store 闸门） |
+| 同源静态 iframe 产物           | `prepare --profile <name>` 或 `--id <id>`（`--force` 重建）                     |
+| 外部产物导入（根需 `index.html`）| `import <id> --from <dir>`                                                     |
+| 打壳 / 组装 `deploy/`          | `build [--profile <name>] [--with-standalone]` · `assemble [--bundle-domains]`  |
+| 一条龙 + 预览 `:4173`          | `all --profile <name>` → `preview`                                              |
+| 开关对账 / pnpm store 校验     | `verify-flags` · `verify-store`（`dev` 启动时自动跑）                           |
 
-用户说「帮我把这台机器弄好」「帮我新建个项目」时走这一段，**不要**先去看 profile：
+**组装类型 → profile**（名字以本仓 yaml 为准，不同项目换 profile 即可）：
 
-```text
-doctor → setup → init → dev → release
-  体检     装环境   建项目   跑起来   发出去
+- 空壳起步：`empty`
+- domain 打包面进壳：`admin`
+- 静态 iframe（相对 `iframeSrc`，prepare 构建 + 导入）：`iframe-apps` 一类
+- 混合（壳内 domain + showcase 进程 + 静态产物）：`apps` / `all`
+- `localhost` iframe 不被 `all` 的 prepare 覆盖，进静态站先 `import`
+
+**禁忌**：不手改 `shells/webshell/src/gen/*`（生成物）；`domains/`（打包面，gitignore）不放源码、不提交生成物；`import` 只收构建产物。改完选包 / 接缝跑 `pnpm verify:codegen` 绿（lockfile 不得含 `domains/*` importer）。
+
+---
+
+# innate-fe-cli — Install & check / private registry / assembly
+
+> [简体中文](#innate-fe-cli--安装检查--私有源--组装) | English
+
+Source of truth: registry & base-repo resolution in `README.md`; flags for all
+other commands in `innate-fe-cli --help` (`src/index.ts` usage); doc index
+`docs/README.md`. General constraints: `fe-overview`; cross-repo commands:
+[`../fe-overview/references/repo-map.md`](../fe-overview/references/repo-map.md).
+
+Invocation: `innate-fe-cli <cmd> [--profile <name>] [--root <base repo>]`.
+Base-repo resolution: `--root` > `INNATE_FE_ROOT` > config (`fe-root set`) >
+walk up from the current directory > default `<CLI repo root>/../innate-fe` >
+auto-discovery — full order in README "Locating the base repo".
+
+## 1. Install & check
+
+**Install (pick one)**
+
+| Way            | Command                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| From source    | `bun install && bun run install:bin` → into `~/.local/bin/innate-fe-cli` (overwrites the old one; cross-compile: `docs/local-binary.en.md`) |
+| From registry  | `innate-fe-cli registry start`, then `npm install -g @innate/innate-fe-cli --registry http://127.0.0.1:4873`                                |
+| In a consumer  | run `innate-fe-cli install` in the consumer directory (CLI lands in `devDependencies`, command at `node_modules/.bin/innate-fe-cli`)        |
+
+**Check**
+
+```bash
+innate-fe-cli --version     # after a publish, must match the registry's dist-tags.latest
+command -v innate-fe-cli    # inspect the real path; "unknown subcommand" = stale global → rerun bun run install:bin
+innate-fe-cli doctor        # four-layer check: toolchain / private registry / workspace / pnpm store
 ```
 
-- `doctor` 只读，不改系统；输出四层（工具链 / 私有源 / 工作区 / pnpm store），缺什么当场点名。
-- `setup` 七步且**幂等**——已装好且版本满足就跳过；带 `--dry-run` 可先看它要做什么。
-- `init` 生成骨架：装完依赖就能 build，也能直接被壳挂上（`--template domain` 出 domain 骨架，默认 iframe）。
-- `release` **不替你推**——产物落磁盘，最后一步只打印该发去哪。
+Environment & project bootstrap live in three other commands: `setup`
+(idempotent one-shot environment install), `init` (scaffold a new project),
+`release` (build → verify → package in one shot) — flags via `--help`.
 
-细节与排错见 `docs/use-cases/11-one-command-setup.md`；「四条路（仓内/仓外 × 独立/集成）」的取舍见 `docs/use-cases/06-create-new-project-with-cli.md`。
+## 2. Private npm registry
 
-> ⚠️ `registry setup`（私有源子命令）与 `setup`（一键装环境）是**两个不同的命令**，别混。
+Local global Verdaccio: state in `~/.innate-fe-cli/verdaccio/`; every checkout
+shares one storage / account.
 
-### 3. 常见组合
+| Task                     | Command                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| init / start / stop / status | `registry setup` · `registry start` · `registry stop` · `registry status`                                     |
+| Publish all `@innate/*` + CLI | `registry publish` (`--only ui,...` · `--bump patch\|minor\|major` · `--dry-run`)                             |
+| Remote registry / identity | `registry publish --url <url> --token <tok> [--publish-as @owner]`                                              |
+| Migrate an old instance  | `registry migrate --from <old .verdaccio dir>`                                                                   |
+| Write consumer `.npmrc`  | `registry init <consumer dir>`                                                                                    |
+| One-shot consumer onboarding | `install` (publish + rewrite `workspace:` + CLI into devDependencies; `--refresh` / `--no-publish` = consumer-only) |
+| Base-repo pointer        | `fe-root show [--json]` · `fe-root set <dir>` · `fe-root unset`                                                  |
 
-- **新机器从零到跑起来**：`doctor`（先看缺什么）→ `setup --yes`（装齐）→ `init <dir>`（建项目）→ `dev`（起）→ `release`（发）。整条链路的命令与预期见 `docs/use-cases/11-one-command-setup.md` §六。
-- **改 profile / 插件登记**：`gen --profile <name>` → `verify-flags` → `pnpm verify:codegen`；gen 后自动 `pnpm install` 收敛，**入库的 `pnpm-lock.yaml` 不得有 `domains/*` importer**。
-- **插件构建命令特殊**：profile 条目写 `buildCommand`（domain 复制前在源目录执行；iframe prepare 时替代 `scripts.build`），缺省即默认，见 UC9。
-- **iframe 产物缺失**：相对 `iframeSrc` 走 `prepare`，外部产物走 `import`（import 源码会报「产物根缺少 index.html」）；`localhost` iframe 不被 `all` prepare 覆盖，进静态站先 `import`。
-- **消费方接入**：消费方目录跑 `innate-fe-cli install`（`--refresh` / `--no-publish` 纯消费，`--bump patch` 升版再发），发布模式与 `workspace:*` 改写见 README §install；脚本**不要**引用 `<feRoot>/innate-fe-cli/src/index.ts`（换机必炸，issue #37）。
-- **跟进最新发布**：`install --refresh`；pnpm 等价 `pnpm update --latest @innate/*`（`^0.1.2` 只允许 0.1.x，跨 minor 要 `--latest`）。
-- **发错检出**：`fe-root show` 查指针，`fe-root set <dir>` 指到当前树。
-- **全量发布**：`pnpm ui:sync`（= 不带 `--only` 的 `registry publish`）发全部 `@innate/*` + CLI；同版本自动跳过，新版先升版本或 `--bump patch`；自动化见 `publish-private-registry.yml`。
-- **打包面是复制不是链接**：gen 把 domain **复制**进 `domains/`；不能用链接——链接会让 pnpm `--frozen-lockfile` 新鲜度检查沿链解析 `workspace:*`、把打包面成员的本地依赖判成 outdated（CI 必挂，Windows junction 恰好不触发曾掩盖问题）。源目录不存在直接报错、不留悬空目标（悬空则该 domain 构建时静默消失）；旧版留下的链接在下次 gen 自动重物化成复制。
+- **Publish scope**: every `@innate/*` under the base repo's `packages/` (incl.
+  `private: true`, dropped temporarily) + the CLI itself; running at the CLI
+  repo root publishes only the CLI (no `plugins.registry.yaml` needed).
+- **Automatic before publish**: topological sort → expand `workspace:*` → skip
+  versions already on the registry → rebuild the bundle after a bump (so
+  `--version` reports the new number).
+- **Verify**: `innate-fe-cli --version`,
+  `npm view @innate/innate-fe-cli --registry http://127.0.0.1:4873 versions`,
+  and a throwaway `npm install ... --registry ...`.
+- **Common pitfalls**: first `start` downloads via npx (wait up to 5 minutes);
+  401 → delete `~/.innate-fe-cli/verdaccio/auth.json` and re-login; version
+  conflict → add `--bump patch`; consumer 404 → check `.npmrc`'s
+  `@innate:registry` points at the private registry.
 
-### 4. 常见坑
+Details & troubleshooting: [`docs/private-registry.en.md`](../docs/private-registry.en.md).
 
-| 现象                     | 处理                                                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 仓外找不到 registry      | 加 `--root <仓库根>`；文件名须 `plugins.registry.yaml`                                                                                                                         |
-| `gen --check` 不一致     | 重新 `gen --profile <name>`；别手改 `src/gen/*`                                                                                                                                |
-| `verify-flags` 拦下开关  | 先登记进 profile（L1）再开开关（L2）                                                                                                                                           |
-| 消费方 Module not found  | 改调 `node_modules/.bin/innate-fe-cli`                                                                                                                                         |
-| Verdaccio 端口被占       | `registry status` 看归属；别的实例会被停掉接管                                                                                                                                 |
-| `--frozen-lockfile` 失败 | lockfile 混入 `domains/*` importer，见 §3 组合一                                                                                                                               |
-| `verify-store` 拦下 dev  | 按输出修：项目内 `.pnpm-store` → `rm -rf` 后 `pnpm install`；store-dir 相对/带 `~` → 改绝对路径；npm/yarn 锁文件 → 删掉统一 pnpm；临时绕过用 `dev --skip-store-check`          |
-| 新命令报「未知子命令」   | PATH 上有旧版全局二进制（不认 `doctor`/`setup`/`init`/`release`）；`command -v innate-fe-cli` 查实际位置，改跑 `bun innate-fe-cli/src/index.ts <cmd>` 或 `pnpm cli:build` 重编 |
+## 3. Assembling projects (profile-driven)
 
-### 5. 全局安装
+Profile names come from the **current repo's** `plugins.registry.yaml`; pass
+`--root <base repo>` when running outside it.
 
-`pnpm cli:build` 编译单文件 `bin/innate-fe-cli` 进 PATH，双命令名（`innate-fe-cli` / `innate-fe`）；Windows hardlink 与交叉编译见 `docs/use-cases/07-global-cli-anywhere.md`。
+| Goal                             | Command                                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| View selection status            | `scan`                                                                                   |
+| Generate seams (`--check` only)  | `gen --profile <name>`                                                                   |
+| Local dev (shell on `:4020` + iframes) | `dev --profile <name>` (`--dry-run` prints the plan; `--skip-store-check` bypasses the store gate) |
+| Same-origin static iframe artifacts | `prepare --profile <name>` or `--id <id>` (`--force` rebuilds)                         |
+| Import external artifacts (root needs `index.html`) | `import <id> --from <dir>`                                                |
+| Build shell / assemble `deploy/` | `build [--profile <name>] [--with-standalone]` · `assemble [--bundle-domains]`           |
+| One-shot package + preview `:4173` | `all --profile <name>` → `preview`                                                      |
+| Flag reconciliation / pnpm store check | `verify-flags` · `verify-store` (runs automatically when `dev` starts)               |
 
-用户级安装走 `setup` 第 4 步：它带 `npm install -g --force` 覆盖旧版——「升级 CLI」是最常见场景，默认不带 `--force` 会因「文件已存在」直接失败。
+**Assembly type → profile** (names follow your repo's yaml; switch profile to
+change project shape):
 
-## 禁忌
+- Empty shell: `empty`
+- Domain packaging surface into the shell: `admin`
+- Static iframes (relative `iframeSrc`, prepare builds + imports): the
+  `iframe-apps` family
+- Mixed (in-shell domain + showcase process + static artifacts): `apps` / `all`
+- `localhost` iframes are **not** covered by `all`'s prepare — `import` them
+  first to get into a static site
 
-- 手改 `shells/webshell/src/gen/*`（生成物，入库只有空壳接缝）；绕过 CLI 手搓选包 / 接缝 / 静态产物（fe-overview §4）。
-- 在 `domains/`（打包面，gitignore）放源码或提交其生成物；把 `import` 指向源码目录（只收构建产物）。
-
-## 完成标准
-
-- [ ] 命令与 flag 与 `innate-fe-cli/README.md` 一致；profile 名来自 `plugins.registry.yaml`
-- [ ] 改选包 / 接缝后 `verify:codegen` 绿（lockfile 口径见 §3 组合一）
-- [ ] 未手改 `src/gen/*`；`domains/` 无新入库文件
-
-## 参考文档
-
-- `innate-fe-cli/README.md` · `innate-fe-cli/src/index.ts`（usage）
-- `fe-overview`（§4 / §7）· `fe-starter`（登记 profile）· `fe-verify`（验证闭环）
-- `docs/use-cases/`：05 私有源 · 06 CLI 新建项目 · 07 全局 CLI · 09 profile 打包 · 10 参考 registry · **11 一条龙（doctor/setup/init/release）**
+**Don'ts**: never hand-edit `shells/webshell/src/gen/*` (generated); keep
+`domains/` (packaging surface, gitignore) free of source and committed output;
+`import` only takes build artifacts. After changing selection / seams, keep
+`pnpm verify:codegen` green (lockfile must contain no `domains/*` importer).

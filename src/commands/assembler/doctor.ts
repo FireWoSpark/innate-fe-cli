@@ -26,9 +26,9 @@ import {
   scopeRegistry,
   type EnvIo,
   type ToolProbe,
-} from "../lib/env"
-import { collectStoreIssues } from "../lib/pnpm-store"
-import { INNATE_SCOPE } from "./registry"
+} from "../../lib/env"
+import { collectStoreIssues } from "../../lib/pnpm-store"
+import { INNATE_SCOPE } from "../registry/registry"
 
 export interface DoctorFlags {
   dir?: string

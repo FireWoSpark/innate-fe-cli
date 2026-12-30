@@ -28,16 +28,18 @@ import {
   probeVersion,
   requiredPnpmVersion,
   whichCommand,
-} from "../lib/env"
+} from "../../lib/env"
 import {
   CLI_PACKAGE_NAME,
   DEFAULT_HOST,
   DEFAULT_PORT,
   INNATE_SCOPE,
   startServer,
-} from "./registry"
-import { resolveFeRoot } from "./install"
-import { persistPnpmEnv, PNPM_ENV_VARS } from "../lib/pnpm-env"
+} from "../registry/registry"
+import { resolveFeRoot } from "../../lib/fe-base"
+import { findCliPackageRoot } from "../../lib/publishables"
+import { peekRepoRoot } from "../../root"
+import { persistPnpmEnv, PNPM_ENV_VARS } from "../../lib/pnpm-env"
 
 /** 缺 git 时的安装指引（按平台）。 */
 const GIT_INSTALL_HINT: Record<string, string> = {
@@ -310,7 +312,7 @@ export async function runSetup(args: string[]): Promise<void> {
   if (flags.skipCli) {
     console.log("  – 跳过（--skip-cli）")
   } else {
-    // CLI 没有 --version 子命令（跑 --version 会打用法），用「在不在 PATH 里」判定
+    // --version 只打印版本号，这里仍以「命令在不在 PATH 里」判定是否已安装
     const cliPath = whichCommand(io, "innate-fe-cli")
     if (cliPath) {
       console.log(`  ✔ innate-fe-cli（${cliPath}）`)
@@ -329,16 +331,37 @@ export async function runSetup(args: string[]): Promise<void> {
         installed = installGlobal(CLI_PACKAGE_NAME, registry)
       }
       if (!installed) {
-        // 私有源装不上 → 从本地基础仓源码装（先 build 出 bundle）
+        // 私有源装不上 → 从本地 CLI 源码检出装（先 build 出 bundle）。
+        // #2：不再写死 <基础仓>/innate-fe-cli——优先当前 CLI 仓库（standalone 检出），
+        // 再退回旧布局的基础仓子目录；两者都要求是源码检出（有 src/index.ts），
+        // 装在消费方 node_modules 里的 bundle（files 不含 src/）不会被误选。
         try {
-          const feRoot = resolveFeRoot(workspaceRoot).root
-          const cliDir = join(feRoot, "innate-fe-cli")
-          console.log(`  私有源不可用，改从本地基础仓装：${cliDir}`)
+          const isSource = (d: string | undefined): d is string =>
+            Boolean(d && existsSync(join(d, "src", "index.ts")))
+          const cliRepo = findCliPackageRoot(import.meta.dir)
+          let cliDir = isSource(cliRepo) ? cliRepo : undefined
+          if (!cliDir) {
+            try {
+              const feRoot = resolveFeRoot(workspaceRoot, {
+                flagRoot: peekRepoRoot(),
+              }).root
+              const legacy = join(feRoot, "innate-fe-cli")
+              if (isSource(legacy)) cliDir = legacy
+            } catch {
+              // 没定位到基础仓也无妨：当前 CLI 仓库已足够；两者都没有时下面统一报错
+            }
+          }
+          if (!cliDir) {
+            throw new Error(
+              "找不到本地 CLI 源码检出（当前 CLI 仓库或 <基础仓>/innate-fe-cli）"
+            )
+          }
+          console.log(`  私有源不可用，改从本地装：${cliDir}`)
           execLogged("bun", ["run", "--cwd", cliDir, "build"])
           installed = installGlobal(cliDir)
         } catch (err) {
           console.error(
-            `  ✗ 找不到本地基础仓：${err instanceof Error ? err.message : String(err)}`
+            `  ✗ ${err instanceof Error ? err.message : String(err)}`
           )
         }
       }

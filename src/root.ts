@@ -1,10 +1,16 @@
 /**
  * 仓库根探测：独立 binary 不能靠 import.meta.dir 相对路径。
- * 优先 cwd 向上找 plugins.registry.yaml，其次从本文件位置向上。
+ *
+ * #2 起走 lib/fe-base 的统一定位（--root 缓存之外）：环境变量 → 配置文件 →
+ * 当前目录上溯 → CLI 自身上溯 → 默认 <CLI 仓库根>/../innate-fe → 约定子路径。
+ * 与 publish/install 的差别只在判定：这里只要求 plugins.registry.yaml
+ * （innate-fe-examples 这类「有清单无可发布包」的仓仍是合法的 gen/scan 目标），
+ * 发布链默认要求真有可发布的 @innate/* 包。
  */
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { DEFAULT_SHELL_DIR } from "../../packages/plugin-protocol/src/index.ts"
+import { DEFAULT_SHELL_DIR } from "./lib/plugin-protocol"
+import { resolveFeRoot, type ResolveFeRootIo } from "./lib/fe-base"
 
 export const REPO_ROOT_MARKER = "plugins.registry.yaml"
 
@@ -34,24 +40,15 @@ export function clearRepoRoot(): void {
   cached = undefined
 }
 
-function walk(start: string): string | undefined {
-  let current = resolve(start)
-  while (true) {
-    if (existsSync(join(current, REPO_ROOT_MARKER))) return current
-    const parent = resolve(current, "..")
-    if (parent === current) return undefined
-    current = parent
-  }
-}
-
-export function detectRepoRoot(startDir: string = process.cwd()): string {
-  const found = walk(startDir) ?? walk(import.meta.dir)
-  if (!found) {
-    throw new Error(
-      `找不到仓库根（向上未找到 ${REPO_ROOT_MARKER}）。请在 innate-fe-base 仓库内运行，或传 --root。`
-    )
-  }
-  return found
+export function detectRepoRoot(
+  startDir: string = process.cwd(),
+  io?: ResolveFeRootIo
+): string {
+  return resolveFeRoot(startDir, {
+    isFeRoot: isRepoRootDir,
+    cwdDir: startDir,
+    ...io,
+  }).root
 }
 
 /**

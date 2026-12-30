@@ -15,27 +15,31 @@ import {
   readFeRootConfig,
   removeFeRootConfigKey,
   writeFeRootConfig,
-} from "../lib/fe-root-config"
-import { resolveFeRoot, type FeRootSource } from "./install"
+} from "../../lib/fe-root-config"
+import { resolveFeRoot, type FeRootSource } from "../../lib/fe-base"
+import { peekRepoRoot } from "../../root"
 
 export const FE_ROOT_MARKER = "plugins.registry.yaml"
 
 const SOURCE_LABEL: Record<FeRootSource, string> = {
   flag: "--root",
   env: "环境变量 INNATE_FE_ROOT",
+  config: "配置文件",
+  default: "默认 ../innate-fe",
   cwd: "当前目录",
   self: "CLI 所在的基础仓",
-  config: "配置文件",
   auto: "自动发现",
 }
 
 export function printFeRootUsage(code = 0): never {
-  console.log(`用法: innate-fe-cli fe-root <show|set|unset> [dir]
+  console.log(`用法: innate-fe-cli fe-root <show|set|unset> [--json] [dir]
 
-  show          打印当前解析到的基础仓、来源与全局配置文件路径
+  show          打印当前解析到的基础仓、来源与全局配置文件路径（--json 机读）
   set <dir>     把全局指针指向 <dir>（写 ${globalFeRootConfigPath()}）
   unset         删掉全局指针里的 feRoot（回到自动发现）
 
+  定位优先级：--root > INNATE_FE_ROOT > 配置文件 feRoot > 当前目录向上
+  > CLI 自身向上 > 默认 <CLI 仓库根>/../innate-fe > 自动发现
   全局配置文件：${globalFeRootConfigPath()}
   配置文件内容形如 {"feRoot":"<基础仓路径>"}`)
   process.exit(code)
@@ -58,6 +62,7 @@ export interface FeRootOptions {
 export function runFeRoot(args: string[], opts: FeRootOptions = {}): void {
   const argv = args.filter((a) => a !== "fe-root")
   if (argv.includes("--help") || argv.includes("-h")) printFeRootUsage()
+  const json = argv.includes("--json")
   const [sub, ...rest] = argv.filter((a) => !a.startsWith("-"))
   const configPath = opts.configPath ?? globalFeRootConfigPath()
   const cwd = opts.cwd ?? process.cwd()
@@ -65,10 +70,29 @@ export function runFeRoot(args: string[], opts: FeRootOptions = {}): void {
   switch (sub) {
     case "show": {
       const cfg = readFeRootConfig(configPath)
+      if (json) {
+        let resolved: { root: string; source: string; detail?: string } | null =
+          null
+        let error: string | null = null
+        try {
+          const res = resolveFeRoot(cwd, { cwdDir: cwd, flagRoot: peekRepoRoot() })
+          resolved = { root: res.root, source: res.source, detail: res.detail }
+        } catch (err) {
+          error = err instanceof Error ? err.message : String(err)
+        }
+        console.log(
+          JSON.stringify(
+            { configPath, feRoot: cfg.feRoot ?? null, resolved, error },
+            null,
+            2
+          )
+        )
+        return
+      }
       console.log(`全局配置: ${configPath}`)
       console.log(`配置里的 feRoot: ${cfg.feRoot ?? "(未设置)"}`)
       try {
-        const res = resolveFeRoot(cwd, { cwdDir: cwd })
+        const res = resolveFeRoot(cwd, { cwdDir: cwd, flagRoot: peekRepoRoot() })
         console.log(
           `当前解析到: ${res.root}（${SOURCE_LABEL[res.source]}${res.detail ? ` ${res.detail}` : ""}）`
         )

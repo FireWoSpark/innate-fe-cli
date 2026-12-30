@@ -1,12 +1,13 @@
 /**
  * `innate-fe-cli registry` — 内置 Verdaccio 私有 registry 的一键封装。
  *
- *   innate-fe-cli registry setup                 # 生成 .verdaccio/config.yaml
+ *   innate-fe-cli registry setup                 # 生成全局 ~/.innate-fe-cli/verdaccio/config.yaml
  *   innate-fe-cli registry start [--port 4873]   # 后台启动（npx verdaccio），自动建账号
  *   innate-fe-cli registry stop                  # 停止后台进程
  *   innate-fe-cli registry status                # 进程 + ping 状态
  *   innate-fe-cli registry publish [--only a,b] [--bump patch] [--dry-run]
  *                                                # 拓扑序发布 packages/ 下可发布的 @innate/* 包
+ *                                                # 在 CLI 自己的仓库里跑则发布 CLI 自己
  *   innate-fe-cli registry init [dir]            # 给消费方项目写 .npmrc（@innate 作用域路由）
  *
  * Verdaccio 是**本地全局**服务：所有 innate-fe 检出共用同一个实例——同一份
@@ -36,7 +37,7 @@ import {
 import { execSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { dirname, join, relative, resolve } from "node:path"
-import { getRepoRoot, peekRepoRoot } from "../root"
+import { getRepoRoot, peekRepoRoot } from "../../root"
 import {
   classifyPortOwner,
   findPortOwner,
@@ -46,18 +47,35 @@ import {
   processAlive,
   verdaccioState,
   type VerdaccioState,
-} from "../lib/registry-host"
+} from "../../lib/registry-host"
 
 export const DEFAULT_PORT = 4873
 export const DEFAULT_HOST = "127.0.0.1"
-export const INNATE_SCOPE = "@innate"
-const SCOPE = INNATE_SCOPE
 const REGISTRY_USER = "innate"
 
-/** 打包 CLI 自己的包名（发到私有源，消费方装它就拿到 `innate-fe-cli` 命令）。 */
-export const CLI_PACKAGE_NAME = "@innate/innate-fe-cli"
-/** CLI 包在基础仓里的目录（仓根下，不在 packages/ 里）。 */
-export const CLI_PACKAGE_DIR = "innate-fe-cli"
+// 可发布包发现已抽到 lib/publishables（#2：root → fe-base 不能反向依赖 commands）。
+// 这里 re-export 保持既有导入路径可用。
+import {
+  CLI_PACKAGE_DIR,
+  CLI_PACKAGE_NAME,
+  INNATE_SCOPE,
+  discoverPublishablePackages,
+  discoverRootPublishables,
+  findCliPackageRoot,
+  readPublishablePackage,
+  type PublishablePackage,
+} from "../../lib/publishables"
+export {
+  CLI_PACKAGE_DIR,
+  CLI_PACKAGE_NAME,
+  INNATE_SCOPE,
+  discoverPublishablePackages,
+  discoverRootPublishables,
+  findCliPackageRoot,
+  readPublishablePackage,
+  type PublishablePackage,
+} from "../../lib/publishables"
+const SCOPE = INNATE_SCOPE
 
 // ---------------------------------------------------------------------------
 // 纯函数（可测）
@@ -199,70 +217,24 @@ export function rewriteManifestForPublish(
   return next
 }
 
-export interface PublishablePackage {
-  name: string
-  version: string
-  dir: string
-  /** 内部 @innate/* 依赖（dependencies + peerDependencies 里的 workspace:*） */
-  internalDeps: string[]
-}
 
 /**
- * 扫描 packages/，挑出可发布包：name 以 @innate/ 开头。
- * `private: true` 也包含在内，发布到私有源时会临时去掉该字段。
+ * publish 的发布根：
+ * - `--root` 已指定 → 用它（基础仓或 CLI 仓库都可以）
+ * - 环境变量 `INNATE_FE_ROOT` 已设置 → 用它（与 install 的定位顺序一致）
+ * - 当前目录在 CLI 自己的仓库里（standalone innate-fe-cli）→ 该仓库根
+ * - 否则向上找 `plugins.registry.yaml`（innate-fe 基础仓）
  */
-export function discoverPublishablePackages(
-  packagesDir: string
-): PublishablePackage[] {
-  if (!existsSync(packagesDir)) return []
-  const out: PublishablePackage[] = []
-  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    const pkg = readPublishablePackage(join(packagesDir, entry.name))
-    if (pkg) out.push(pkg)
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name))
+export function resolvePublishRoot(startDir: string = process.cwd()): string {
+  const explicit = peekRepoRoot()
+  if (explicit) return explicit
+  const envRoot = process.env.INNATE_FE_ROOT?.trim()
+  if (envRoot) return resolve(envRoot)
+  const cliRepo = findCliPackageRoot(startDir)
+  if (cliRepo) return cliRepo
+  return getRepoRoot()
 }
 
-/** 读单个包目录的发布描述；不是可发布的 @innate/* 包返回 undefined。 */
-function readPublishablePackage(dir: string): PublishablePackage | undefined {
-  const pkgPath = join(dir, "package.json")
-  if (!existsSync(pkgPath)) return undefined
-  let pkg: {
-    name?: string
-    version?: string
-    dependencies?: Record<string, string>
-    peerDependencies?: Record<string, string>
-  }
-  try {
-    pkg = JSON.parse(readFileSync(pkgPath, "utf8"))
-  } catch {
-    return undefined
-  }
-  if (!pkg.name?.startsWith(`${SCOPE}/`)) return undefined
-  const internalDeps = Object.keys({
-    ...pkg.dependencies,
-    ...pkg.peerDependencies,
-  }).filter((d) => d.startsWith(`${SCOPE}/`))
-  return {
-    name: pkg.name,
-    version: pkg.version ?? "0.0.0",
-    dir,
-    internalDeps,
-  }
-}
-
-/**
- * 扫基础仓里全部可发布包：`packages/*` 加上仓根的打包 CLI 自己
- * （`innate-fe-cli/`，包名 `@innate/innate-fe-cli`）。CLI 也要进私有源——
- * 消费方装了它才有 `innate-fe-cli` 命令，不必依赖本地基础仓检出。
- */
-export function discoverRootPublishables(root: string): PublishablePackage[] {
-  const pkgs = discoverPublishablePackages(join(root, "packages"))
-  const cli = readPublishablePackage(join(root, CLI_PACKAGE_DIR))
-  const merged = cli ? [...pkgs, cli] : pkgs
-  return merged.sort((a, b) => a.name.localeCompare(b.name))
-}
 
 /**
  * 发布 CLI 包前确保 bundle 已构建（`innate-fe-cli/bin/index.js`，含
@@ -271,7 +243,7 @@ export function discoverRootPublishables(root: string): PublishablePackage[] {
  */
 export function ensureCliBundle(cliDir: string): void {
   const bundle = join(cliDir, "bin", "index.js")
-  if (existsSync(bundle) && newestSourceMtime(cliDir) <= statMtime(bundle)) {
+  if (existsSync(bundle) && newestInputMtime(cliDir) <= statMtime(bundle)) {
     return
   }
   console.log("  构建 @innate/innate-fe-cli bundle（bin/index.js）…")
@@ -292,11 +264,14 @@ function statMtime(path: string): number {
   }
 }
 
-/** src/ 下（含子目录）最新的源码 mtime；没有源码返回 0。 */
-function newestSourceMtime(cliDir: string): number {
+/**
+ * package.json 与 src/ 下（含子目录）最新源码的 mtime；没有输入返回 0。
+ * package.json 也要算：`npm version` 只改它，bundle 里嵌的版本号必须跟着重建。
+ */
+function newestInputMtime(cliDir: string): number {
+  let newest = statMtime(join(cliDir, "package.json"))
   const srcDir = join(cliDir, "src")
-  if (!existsSync(srcDir)) return 0
-  let newest = 0
+  if (!existsSync(srcDir)) return newest
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const abs = join(dir, entry.name)
@@ -755,13 +730,18 @@ function writePublisherNpmrc(url: string, token: string): string {
   return s.npmrc
 }
 
-async function waitUp(url: string, attempts = 120): Promise<void> {
+/**
+ * 等 Verdaccio 就绪。首次 `npx --yes verdaccio` 要下载依赖；npm cache 若在网络盘 /
+ * FUSE 挂载上（本机实测），两分钟都未必够。默认给到 5 分钟，避免「进程其实起来了，
+ * CLI 却已超时报错」——那会让 pid 文件没写、下次 start 把自己的实例当外人接管。
+ */
+async function waitUp(url: string, attempts = 300): Promise<void> {
   for (let i = 0; i < attempts; i++) {
     if (await ping(url)) return
     await new Promise((r) => setTimeout(r, 1000))
   }
   const s = statePaths()
-  throw new Error(`Verdaccio 120s 内未就绪（${url}），日志见 ${s.log}`)
+  throw new Error(`Verdaccio ${attempts}s 内未就绪（${url}），日志见 ${s.log}`)
 }
 
 /** 端口腾空了吗（接管别人的 Verdaccio 后要等它真的退出）。 */
@@ -861,7 +841,15 @@ export async function startServer(flags: RegistryFlags): Promise<void> {
     shell: process.platform === "win32",
   })
   child.unref()
-  await waitUp(url)
+  try {
+    await waitUp(url)
+  } catch (err) {
+    // 等待超时也先把监听进程记下来：进程可能只是慢（见 waitUp），下次 status/start
+    // 才认得出「这是自己的全局实例」，而不是把它当外人杀掉重来。
+    const listener = findPortOwner(flags.port)
+    if (listener) writeFileSync(s.pid, String(listener.pid), "utf8")
+    throw err
+  }
   // 记下真正监听端口的进程（Windows 上 shell 包装的 pid 不是它），下次好认领
   const listener = findPortOwner(flags.port)
   writeFileSync(s.pid, String(listener?.pid ?? child.pid), "utf8")
@@ -964,7 +952,6 @@ export async function publishPackages(
 ): Promise<void> {
   const url = targetUrl(flags)
   const remote = isRemote(flags)
-  const packagesDir = join(root, "packages")
   const allPkgs = topoSortPackages(discoverRootPublishables(root))
   // --only 展开内部 workspace:* 时要查**全量**版本表：被选包依赖的未选包
   // （不在本次发布集合里）也有真实版本号，用过滤后的表会把它们静默落成 "*"
@@ -980,9 +967,9 @@ export async function publishPackages(
   }
   if (pkgs.length === 0)
     throw new Error(
-      "基础仓没有可发布的 @innate/* 包（packages/ 与 innate-fe-cli/）"
+      `没有可发布的 @innate/* 包（packages/、${CLI_PACKAGE_DIR}/ 或当前 CLI 仓库自身）`
     )
-  console.log(`  发布来源: ${packagesDir}（含 ${CLI_PACKAGE_DIR}/）`)
+  console.log(`  发布来源: ${root}`)
   console.log(
     `  发布顺序: ${pkgs.map((p) => `${p.name}@${p.version}`).join(" → ")}`
   )
@@ -991,10 +978,6 @@ export async function publishPackages(
     console.log(`  (dry-run) 目标 registry: ${url}`)
     return
   }
-
-  // CLI 包发布的是 bundle（bin/index.js），不是 TS 源码——发布前确保已构建
-  const cliPkg = pkgs.find((p) => p.name === CLI_PACKAGE_NAME)
-  if (cliPkg) ensureCliBundle(cliPkg.dir)
 
   let token: string
   if (remote) {
@@ -1034,6 +1017,9 @@ export async function publishPackages(
         }
       ).version
     }
+    // CLI 包发布的是 bundle（bin/index.js），不是 TS 源码。必须在 bump 之后构建：
+    // 版本号嵌在 bundle 里（--version 用），先构建再 npm version 会发出旧版本号。
+    if (p.name === CLI_PACKAGE_NAME) ensureCliBundle(p.dir)
     // 发布身份：--publish-as @variableway 时按该 scope 发布，monorepo 内原名不动
     const publishName =
       flags.publishAs && p.name.startsWith(`${SCOPE}/`)
@@ -1148,7 +1134,8 @@ export function printRegistryUsage(code = 0): never {
   status                       查看进程、端口归属与 ping 状态
   publish [--only ui,...] [--bump patch|minor|major] [--dry-run]
                                拓扑序发布 packages/ 下所有 ${SCOPE}/* 包（含 private，发到私有源时去掉该字段）
-                               与打包 CLI 自己（${CLI_PACKAGE_NAME}）；registry 未运行会自动拉起
+                               与打包 CLI 自己（${CLI_PACKAGE_NAME}）；在 CLI 自己的仓库里跑则只发 CLI 自己；
+                               registry 未运行会自动拉起
   migrate [--from <dir>]        把旧实例的状态（storage / htpasswd / auth）并进全局目录；
                                --from 缺省取当前仓库的 .verdaccio
   init [dir]                   给消费方项目写 .npmrc（${SCOPE} 作用域 → 私有 registry）
@@ -1162,7 +1149,8 @@ export function printRegistryUsage(code = 0): never {
   --port <n>     registry 端口（默认 ${DEFAULT_PORT}）
   --host <h>     监听地址（默认 ${DEFAULT_HOST}，团队共用改 0.0.0.0 并用机器 IP 访问）
   --dry-run      只打印动作，不执行
-  --root <dir>   （全局）仓库根，默认向上找 plugins.registry.yaml
+  --root <dir>   （全局）仓库根，默认向上找 plugins.registry.yaml（也认 INNATE_FE_ROOT）；
+                  在 CLI 自己的仓库里跑时不需要（自动识别 ${CLI_PACKAGE_DIR}/ 仓库根）
 
   状态目录（本地全局，所有检出共用）：${verdaccioDir()}`)
   process.exit(code)
@@ -1226,7 +1214,7 @@ export async function runRegistry(args: string[]): Promise<void> {
       return
     }
     case "publish":
-      await publishPackages(getRepoRoot(), flags)
+      await publishPackages(resolvePublishRoot(), flags)
       return
     case "migrate": {
       const s = statePaths()

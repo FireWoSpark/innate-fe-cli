@@ -9,8 +9,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { overlayDomainContent, packPages } from "../commands/pages"
-import { createZip } from "../lib/zip"
+import { overlayDomainContent, packPages } from "./pages"
+import { createZip } from "../../lib/zip"
 
 const tmp = mkdtempSync(join(tmpdir(), "innate-fe-cli-pages-"))
 

@@ -3,9 +3,9 @@
  */
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { overlayFromFile } from "../lib/overlay"
-import { collectPackedPluginIds, diffFlags } from "../lib/verify-flags"
-import { paths } from "../root"
+import { overlayFromFile } from "../../lib/overlay"
+import { collectPackedPluginIds, diffFlags } from "../../lib/verify-flags"
+import { paths } from "../../root"
 
 export async function runVerifyFlags(args: string[]): Promise<void> {
   const argv = args.filter((a) => a !== "verify-flags" && a !== "verify")

@@ -258,7 +258,7 @@ export function probeTools(
   out.push({
     id: "cli",
     label: "innate-fe-cli",
-    // CLI 没有 --version 子命令（跑 --version 会打用法），用「在不在 PATH 里」判定
+    // --version 只打印版本号，这里仍以「命令在不在 PATH 里」判定是否已安装
     ok: Boolean(cliPath),
     required: false,
     path: cliPath,

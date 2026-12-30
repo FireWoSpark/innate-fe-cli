@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isFeRootDir, runFeRoot } from "./fe-root"
-import { readFeRootConfig } from "../lib/fe-root-config"
+import { readFeRootConfig } from "../../lib/fe-root-config"
 
 const tmp = mkdtempSync(join(tmpdir(), "fe-cli-fe-root-cmd-"))
 
@@ -59,5 +59,34 @@ describe("fe-root 命令", () => {
     runFeRoot(["fe-root", "set", dir], { configPath })
     runFeRoot(["fe-root", "show"], { configPath, cwd: tmp })
     expect(readFeRootConfig(configPath).feRoot).toBe(dir)
+  })
+
+  it("show --json 输出机读 JSON（#2：方便脚本消费）", () => {
+    const configPath = join(tmp, "cfg-json.json")
+    const dir = makeFeRoot("json-target")
+    runFeRoot(["fe-root", "set", dir], { configPath })
+    const lines: string[] = []
+    const orig = console.log
+    console.log = (msg?: unknown) => {
+      lines.push(String(msg))
+    }
+    try {
+      runFeRoot(["fe-root", "show", "--json"], {
+        configPath,
+        cwd: join(tmp, "json-cwd"),
+      })
+    } finally {
+      console.log = orig
+    }
+    const parsed = JSON.parse(lines.join("\n")) as {
+      configPath: string
+      feRoot: string | null
+      resolved: { root: string; source: string } | null
+      error: string | null
+    }
+    expect(parsed.configPath).toBe(configPath)
+    expect(parsed.feRoot).toBe(dir)
+    expect(typeof parsed.resolved === "object").toBe(true)
+    expect(typeof parsed.error === "string" || parsed.error === null).toBe(true)
   })
 })

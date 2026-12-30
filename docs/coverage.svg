@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="732" viewBox="0 0 880 732" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
+  <style>
+    .t { font: 600 14px ui-sans-serif,system-ui,sans-serif; fill: #24292f; }
+    .h { font: 12px ui-sans-serif,system-ui,sans-serif; fill: #57606a; }
+    .p { font: 12px ui-monospace,SFMono-Regular,Menlo,monospace; fill: #24292f; }
+    .v { font: 12px ui-monospace,SFMono-Regular,Menlo,monospace; fill: #24292f; }
+    .s { font: 600 13px ui-sans-serif,system-ui,sans-serif; fill: #24292f; }
+  </style>
+  <rect width="880" height="732" fill="#fff" rx="6"/>
+  <text x="16" y="26" class="t">Test coverage by file — lines</text>
+  <text x="16" y="46" class="h">bun test · 2026-12-30 · worst first</text>
+  <text x="330" y="46" class="h">0%</text>
+  <text x="750" y="46" class="h" text-anchor="end">100%</text>
+  <text x="16" y="70" class="p">src/lib/import-static.ts</text>
+  <rect x="330" y="61" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="61" width="14.3" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="70" class="v" text-anchor="end">3.4%</text>
+  <text x="16" y="88" class="p">src/lib/plugin-protocol/nav.ts</text>
+  <rect x="330" y="79" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="79" width="18.9" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="88" class="v" text-anchor="end">4.5%</text>
+  <text x="16" y="106" class="p">src/commands/assembler/prepare.ts</text>
+  <rect x="330" y="97" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="97" width="21.8" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="106" class="v" text-anchor="end">5.2%</text>
+  <text x="16" y="124" class="p">src/commands/assembler/build-steps.ts</text>
+  <rect x="330" y="115" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="115" width="23.1" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="124" class="v" text-anchor="end">5.5%</text>
+  <text x="16" y="142" class="p">src/commands/assembler/setup.ts</text>
+  <rect x="330" y="133" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="133" width="91.1" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="142" class="v" text-anchor="end">21.7%</text>
+  <text x="16" y="160" class="p">src/commands/assembler/release.ts</text>
+  <rect x="330" y="151" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="151" width="95.8" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="160" class="v" text-anchor="end">22.8%</text>
+  <text x="16" y="178" class="p">src/commands/registry/registry.ts</text>
+  <rect x="330" y="169" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="169" width="110.0" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="178" class="v" text-anchor="end">26.2%</text>
+  <text x="16" y="196" class="p">src/commands/registry/install.ts</text>
+  <rect x="330" y="187" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="187" width="157.1" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="196" class="v" text-anchor="end">37.4%</text>
+  <text x="16" y="214" class="p">src/lib/verify-flags.ts</text>
+  <rect x="330" y="205" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="205" width="176.0" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="214" class="v" text-anchor="end">41.9%</text>
+  <text x="16" y="232" class="p">src/commands/assembler/pages.ts</text>
+  <rect x="330" y="223" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="223" width="189.8" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="232" class="v" text-anchor="end">45.2%</text>
+  <text x="16" y="250" class="p">src/lib/registry-host.ts</text>
+  <rect x="330" y="241" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="241" width="194.5" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="250" class="v" text-anchor="end">46.3%</text>
+  <text x="16" y="268" class="p">src/commands/assembler/shadcn.ts</text>
+  <rect x="330" y="259" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="259" width="201.6" height="12" rx="2" fill="#e05d44"/>
+  <text x="864" y="268" class="v" text-anchor="end">48.0%</text>
+  <text x="16" y="286" class="p">src/lib/catalog.ts</text>
+  <rect x="330" y="277" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="277" width="210.0" height="12" rx="2" fill="#dfb317"/>
+  <text x="864" y="286" class="v" text-anchor="end">50.0%</text>
+  <text x="16" y="304" class="p">src/lib/plugin-protocol/plugin.ts</text>
+  <rect x="330" y="295" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="295" width="229.3" height="12" rx="2" fill="#dfb317"/>
+  <text x="864" y="304" class="v" text-anchor="end">54.6%</text>
+  <text x="16" y="322" class="p">src/commands/assembler/scaffold.ts</text>
+  <rect x="330" y="313" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="313" width="234.4" height="12" rx="2" fill="#dfb317"/>
+  <text x="864" y="322" class="v" text-anchor="end">55.8%</text>
+  <text x="16" y="340" class="p">src/lib/pnpm-env.ts</text>
+  <rect x="330" y="331" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="331" width="270.5" height="12" rx="2" fill="#a4a61d"/>
+  <text x="864" y="340" class="v" text-anchor="end">64.4%</text>
+  <text x="16" y="358" class="p">src/lib/plugin-protocol/packaging.ts</text>
+  <rect x="330" y="349" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="349" width="302.0" height="12" rx="2" fill="#97ca00"/>
+  <text x="864" y="358" class="v" text-anchor="end">71.9%</text>
+  <text x="16" y="376" class="p">src/lib/plugin-files.ts</text>
+  <rect x="330" y="367" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="367" width="333.1" height="12" rx="2" fill="#97ca00"/>
+  <text x="864" y="376" class="v" text-anchor="end">79.3%</text>
+  <text x="16" y="394" class="p">src/lib/pnpm-store.ts</text>
+  <rect x="330" y="385" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="385" width="333.5" height="12" rx="2" fill="#97ca00"/>
+  <text x="864" y="394" class="v" text-anchor="end">79.4%</text>
+  <text x="16" y="412" class="p">src/commands/registry/fe-root.ts</text>
+  <rect x="330" y="403" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="403" width="333.9" height="12" rx="2" fill="#97ca00"/>
+  <text x="864" y="412" class="v" text-anchor="end">79.5%</text>
+  <text x="16" y="430" class="p">src/lib/env.ts</text>
+  <rect x="330" y="421" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="421" width="334.3" height="12" rx="2" fill="#97ca00"/>
+  <text x="864" y="430" class="v" text-anchor="end">79.6%</text>
+  <text x="16" y="448" class="p">src/lib/plugin-protocol/util.ts</text>
+  <rect x="330" y="439" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="439" width="349.9" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="448" class="v" text-anchor="end">83.3%</text>
+  <text x="16" y="466" class="p">src/lib/packaging.ts</text>
+  <rect x="330" y="457" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="457" width="351.1" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="466" class="v" text-anchor="end">83.6%</text>
+  <text x="16" y="484" class="p">src/lib/link.ts</text>
+  <rect x="330" y="475" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="475" width="352.8" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="484" class="v" text-anchor="end">84.0%</text>
+  <text x="16" y="502" class="p">src/lib/pages-registry.ts</text>
+  <rect x="330" y="493" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="493" width="383.5" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="502" class="v" text-anchor="end">91.3%</text>
+  <text x="16" y="520" class="p">src/lib/zip.ts</text>
+  <rect x="330" y="511" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="511" width="386.0" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="520" class="v" text-anchor="end">91.9%</text>
+  <text x="16" y="538" class="p">src/lib/registry.ts</text>
+  <rect x="330" y="529" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="529" width="390.6" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="538" class="v" text-anchor="end">93.0%</text>
+  <text x="16" y="556" class="p">src/root.ts</text>
+  <rect x="330" y="547" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="547" width="399.8" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="556" class="v" text-anchor="end">95.2%</text>
+  <text x="16" y="574" class="p">src/lib/lockfile.ts</text>
+  <rect x="330" y="565" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="565" width="401.1" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="574" class="v" text-anchor="end">95.5%</text>
+  <text x="16" y="592" class="p">src/lib/dev-plan.ts</text>
+  <rect x="330" y="583" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="583" width="401.9" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="592" class="v" text-anchor="end">95.7%</text>
+  <text x="16" y="610" class="p">src/lib/publishables.ts</text>
+  <rect x="330" y="601" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="601" width="403.2" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="610" class="v" text-anchor="end">96.0%</text>
+  <text x="16" y="628" class="p">src/lib/fe-base.ts</text>
+  <rect x="330" y="619" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="619" width="410.8" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="628" class="v" text-anchor="end">97.8%</text>
+  <text x="16" y="646" class="p">src/lib/fe-root-config.ts</text>
+  <rect x="330" y="637" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="637" width="420.0" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="646" class="v" text-anchor="end">100.0%</text>
+  <text x="16" y="664" class="p">src/lib/plugin-protocol/index.ts</text>
+  <rect x="330" y="655" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="655" width="420.0" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="664" class="v" text-anchor="end">100.0%</text>
+  <text x="16" y="682" class="p">src/version.ts</text>
+  <rect x="330" y="673" width="420" height="12" rx="2" fill="#eee"/>
+  <rect x="330" y="673" width="420.0" height="12" rx="2" fill="#4c1"/>
+  <text x="864" y="682" class="v" text-anchor="end">100.0%</text>
+  <text x="16" y="712" class="s">All files — 63.7%</text>
+</svg>
