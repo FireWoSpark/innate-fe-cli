@@ -11,7 +11,7 @@ import {
   type IframePluginManifestJson,
   type IframeRuntimeManifest,
   type PluginManifest,
-} from "../../../packages/plugin-protocol/src/index.ts"
+} from "./plugin-protocol"
 
 export interface PluginFileDomain {
   readonly manifest: DomainPluginManifest

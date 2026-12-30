@@ -15,16 +15,16 @@
  */
 import { existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
-import { execLogged } from "../lib/env"
-import { getRepoRoot, paths } from "../root"
+import { execLogged } from "../../lib/env"
+import { getRepoRoot, paths } from "../../root"
 import { runPrepare } from "./prepare"
 import { cmdAssemble, cmdBuild } from "./build-steps"
 import {
   isAllProfile,
   loadPackagingRegistry,
   shellRelForProfile,
-} from "../lib/packaging"
-import { resolveProfileName } from "../lib/registry"
+} from "../../lib/packaging"
+import { resolveProfileName } from "../../lib/registry"
 
 export interface ReleaseFlags {
   profile?: string

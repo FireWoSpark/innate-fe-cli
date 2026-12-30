@@ -4,7 +4,7 @@
  *   innate-fe-cli install [--dev] [--no-publish] [--bump patch] [--only ui] [--url <url>] [--dir <dir>] [--dry-run]
  *
  * 在消费方项目（如 daily-work / innate-wip 这类独立仓）目录运行，串联完整链路：
- *   1. 定位 innate-fe 基础仓（--root > 环境变量 INNATE_FE_ROOT > 配置文件 > 自动发现）
+ *   1. 定位 innate-fe 基础仓（--root > INNATE_FE_ROOT > 配置文件 > 默认 ../innate-fe > 自动发现，见 lib/fe-base）
  *   2. 把基础仓 packages/ 下的 @innate/* 与打包 CLI 自己发布到本地 Verdaccio
  *      （复用 registry publish，幂等：同版本跳过）
  *   3. 写消费方 .npmrc（@innate 作用域 → 私有源）
@@ -20,15 +20,19 @@
  */
 import { execSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
 import { join, resolve } from "node:path"
-import { peekRepoRoot } from "../root"
+import { peekRepoRoot } from "../../root"
 import {
   FE_ROOT_CONFIG_BASENAME,
   globalFeRootConfigPath,
-} from "../lib/fe-root-config"
+} from "../../lib/fe-root-config"
 import {
-  CLI_PACKAGE_DIR,
+  FE_ROOT_ENV,
+  FE_ROOT_SIBLING_SUBDIRS,
+  resolveFeRoot,
+  type FeRootSource,
+} from "../../lib/fe-base"
+import {
   CLI_PACKAGE_NAME,
   DEFAULT_HOST,
   DEFAULT_PORT,
@@ -44,66 +48,15 @@ import {
   type RegistryFlags,
 } from "./registry"
 
-/** 基础仓根目录的环境变量名。 */
-export const FE_ROOT_ENV = "INNATE_FE_ROOT"
 /** 基础仓根目录的配置文件名（先找消费方目录，再找用户 home）。内容形如 {"feRoot": "D:/innate-workspace/framework/innate-fe"}。 */
 export { FE_ROOT_CONFIG_BASENAME }
-/** 自动发现时，在消费方每级祖先目录下尝试的约定子路径。 */
-export const FE_ROOT_SIBLING_SUBDIRS = [
-  "framework/innate-fe",
-  "base/innate-fe",
-  "innate-fe",
-] as const
+export { FE_ROOT_ENV }
 
 const DEP_FIELDS = [
   "dependencies",
   "devDependencies",
   "peerDependencies",
 ] as const
-
-// ---------------------------------------------------------------------------
-// 基础仓定位（纯逻辑，可测）
-// ---------------------------------------------------------------------------
-
-export type FeRootSource = "flag" | "env" | "cwd" | "self" | "config" | "auto"
-
-/**
- * CLI 自身源文件所在目录（bun 直跑时 = `<feRoot>/innate-fe-cli/src/commands`）。
- * 从这里向上找基础仓，就是「这份 CLI 代码属于哪棵树」。
- */
-const SELF_DIR = import.meta.dir
-
-/**
- * 基础仓必须**真有可发布的 @innate/* 包**。
- *
- * 只看「有 plugins.registry.yaml + 有 packages/ 目录」是不够的：消费方仓也会自带
- * 选包清单和自己的 packages/（放业务包，比如 agent-learning-workbench 的
- * packages/tutorial-kit）。那种目录不是基础仓——publish 去它的 packages/ 里找
- * @innate/* 只会得到「没有可发布的 @innate/* 包」。
- *
- * 所以判定加一条硬标准：这个目录里至少有一个 @innate/* 的可发布包
- * （packages/ 下的包，或仓根的打包 CLI 自己）。
- */
-export function isPublishableFeRoot(
-  dir: string,
-  exists: (p: string) => boolean = existsSync,
-  hasPublishable: (dir: string) => boolean = hasPublishableInnatePackage
-): boolean {
-  if (!exists(join(dir, "plugins.registry.yaml"))) return false
-  if (!exists(join(dir, "packages")) && !exists(join(dir, CLI_PACKAGE_DIR))) {
-    return false
-  }
-  return hasPublishable(dir)
-}
-
-/** 目录里是否至少有一个可发布的 @innate/* 包（读 packages/ 与打包 CLI 自己的 manifest）。 */
-function hasPublishableInnatePackage(dir: string): boolean {
-  try {
-    return discoverRootPublishables(dir).length > 0
-  } catch {
-    return false
-  }
-}
 
 /**
  * 消费方目录：从 startDir 向上找 pnpm workspace 根（有 pnpm-workspace.yaml + package.json）。
@@ -131,122 +84,6 @@ export function resolveConsumerDir(
   }
 }
 
-export interface ResolveFeRootIo {
-  /** --root 传入的目录（缺省读 CLI 已设置的根）。 */
-  flagRoot?: string
-  env?: Record<string, string | undefined>
-  homeDir?: string
-  /** 判定「人就在这棵树里」的起点目录（缺省当前工作目录）。 */
-  cwdDir?: string
-  /** 判定「CLI 自己属于哪棵树」的起点目录（缺省 CLI 源文件所在目录）。 */
-  selfDir?: string
-  existsSync?: (p: string) => boolean
-  readFile?: (p: string) => string
-}
-
-export interface FeRootResolution {
-  root: string
-  source: FeRootSource
-  /** 命中的配置文件路径（source=config 时给出）。 */
-  detail?: string
-}
-
-/**
- * 定位 innate-fe 基础仓（有 plugins.registry.yaml，且**真有可发布的 @innate/* 包**的目录）。
- *
- * 优先级：--root > 环境变量 INNATE_FE_ROOT > **当前目录所在的基础仓** >
- * **CLI 自己所在的基础仓** > 消费方目录所在的基础仓 > 配置文件（消费方目录 → home）>
- * 约定子路径自动发现。
- * 只有选包清单、没有 @innate/* 包的目录会跳过（比如消费方自己的仓），继续往后找。
- *
- * 「当前目录所在的基础仓」排在配置文件前面：人站在哪棵检出里，就该发布哪棵树——
- * 配置文件常常还指着另一份旧检出，发出去的内容就不是刚改的那份了。要把这份路径
- * 固定下来，用 `innate-fe-cli fe-root set <dir>`。
- *
- * 「CLI 自己所在的基础仓」让「哪棵树」不必靠猜：bun 直跑
- * `<feRoot>/innate-fe-cli/src/index.ts` 时，CLI 自己就在那棵树里；从私有源装的
- * bundle 落在消费方的 node_modules 下，向上找到的是消费方仓——它没有 @innate/* 包，
- * 判定会自动跳过它，不会把消费方误当成基础仓。
- */
-export function resolveFeRoot(
-  consumerDir: string,
-  io: ResolveFeRootIo = {}
-): FeRootResolution {
-  const exists = io.existsSync ?? ((p: string) => existsSync(p))
-  const isFeRoot = (p: string | undefined): p is string =>
-    Boolean(p && isPublishableFeRoot(p, exists))
-
-  const flagRoot = io.flagRoot ?? peekRepoRoot()
-  if (isFeRoot(flagRoot)) return { root: flagRoot, source: "flag" }
-
-  const env = io.env ?? process.env
-  const envRoot = env[FE_ROOT_ENV]
-  if (isFeRoot(envRoot)) return { root: resolve(envRoot), source: "env" }
-
-  // 人就在某棵检出里 → 用这棵（最新的那棵树），比配置文件里的旧指针准
-  const cwdRoot = findBaseRepo(io.cwdDir ?? process.cwd(), exists)
-  if (cwdRoot) return { root: cwdRoot, source: "cwd" }
-
-  // CLI 自己就来自某棵树（bun 直跑 <feRoot>/innate-fe-cli/src/index.ts）→ 不用任何配置
-  const selfRoot = findBaseRepo(io.selfDir ?? SELF_DIR, exists)
-  if (selfRoot) return { root: selfRoot, source: "self" }
-
-  // 消费方就在基础仓内（消费方目录向上命中）
-  const consumerRoot = findBaseRepo(consumerDir, exists)
-  if (consumerRoot) return { root: consumerRoot, source: "auto" }
-
-  const home = io.homeDir ?? homedir()
-  const readFile = io.readFile ?? ((p: string) => readFileSync(p, "utf8"))
-  for (const cfgPath of [
-    join(consumerDir, FE_ROOT_CONFIG_BASENAME),
-    join(home, FE_ROOT_CONFIG_BASENAME),
-  ]) {
-    if (!exists(cfgPath)) continue
-    let cfg: { feRoot?: string }
-    try {
-      cfg = JSON.parse(readFile(cfgPath)) as { feRoot?: string }
-    } catch (err) {
-      throw new Error(
-        `配置文件不是合法 JSON: ${cfgPath}（${err instanceof Error ? err.message : String(err)}）`
-      )
-    }
-    if (isFeRoot(cfg.feRoot)) {
-      return { root: resolve(cfg.feRoot), source: "config", detail: cfgPath }
-    }
-  }
-
-  // 约定子路径：消费方每级祖先下的 framework/innate-fe、base/innate-fe、innate-fe
-  let current = resolve(consumerDir)
-  while (true) {
-    for (const sub of FE_ROOT_SIBLING_SUBDIRS) {
-      const candidate = join(current, sub)
-      if (isFeRoot(candidate)) return { root: candidate, source: "auto" }
-    }
-    const parent = resolve(current, "..")
-    if (parent === current) break
-    current = parent
-  }
-  throw new Error(`找不到 innate-fe 基础仓（需同时有 plugins.registry.yaml 与可发布的 @innate/* 包）。按优先级尝试：
-  1. 命令行 --root <dir>
-  2. 环境变量 ${FE_ROOT_ENV}=<dir>
-  3. 当前目录所在的基础仓
-  4. 配置文件 ${FE_ROOT_CONFIG_BASENAME}（消费方目录或 ~，内容 {"feRoot":"<基础仓路径>"}）
-  5. 自动发现：当前目录向上的 ${FE_ROOT_SIBLING_SUBDIRS.join(" / ")}`)
-}
-
-/** 从 startDir 向上找基础仓（有选包清单且真有 @innate/* 可发布包）。 */
-function findBaseRepo(
-  startDir: string,
-  exists: (p: string) => boolean
-): string | undefined {
-  let current = resolve(startDir)
-  while (true) {
-    if (isPublishableFeRoot(current, exists)) return current
-    const parent = resolve(current, "..")
-    if (parent === current) return undefined
-    current = parent
-  }
-}
 
 // ---------------------------------------------------------------------------
 // package.json 里 workspace: 协议改写（纯逻辑，可测）
@@ -531,10 +368,10 @@ devDependencies → pnpm install。装完后 CLI 来自 node_modules/.bin/innate
   --dir <dir>      消费方目录（默认当前目录；子目录里跑会自动上溯到 pnpm workspace 根）
   --dry-run        只打印动作，不执行
 
-基础仓定位优先级: --root <dir> > 环境变量 ${FE_ROOT_ENV} > 当前目录所在的基础仓
-> CLI 自己所在的基础仓 > 消费方目录所在的基础仓 > 配置文件 ${FE_ROOT_CONFIG_BASENAME}
-（消费方目录或 ~，内容 {"feRoot":"<基础仓路径>"}）> 自动发现（向上的
-${FE_ROOT_SIBLING_SUBDIRS.join(" / ")}）
+基础仓定位优先级: --root <dir> > 环境变量 ${FE_ROOT_ENV} > 配置文件 ${FE_ROOT_CONFIG_BASENAME}
+（消费方目录或 ~，内容 {"feRoot":"<基础仓路径>"}）> 当前目录所在的基础仓
+> CLI 自己所在的基础仓 > 消费方目录上溯 > 默认 <CLI 仓库根>/../innate-fe
+> 自动发现（向上的 ${FE_ROOT_SIBLING_SUBDIRS.join(" / ")}）
 
 基础仓只在**发布**时需要：--refresh / --no-publish 是纯消费方模式，只读 registry，
 不需要任何本地路径。
@@ -546,9 +383,10 @@ ${FE_ROOT_SIBLING_SUBDIRS.join(" / ")}）
 const SOURCE_LABEL: Record<FeRootSource, string> = {
   flag: "--root",
   env: `环境变量 ${FE_ROOT_ENV}`,
+  config: "配置文件",
+  default: "默认 ../innate-fe",
   cwd: "当前目录",
   self: "CLI 所在的基础仓",
-  config: "配置文件",
   auto: "自动发现",
 }
 
@@ -603,11 +441,16 @@ export async function runInstall(args: string[]): Promise<void> {
   const absent: string[] = []
 
   if (publishMode) {
-    const fe = resolveFeRoot(consumerDir)
+    const fe = resolveFeRoot(consumerDir, { flagRoot: peekRepoRoot() })
     console.log(
       `  innate-fe 基础仓: ${fe.root}（${SOURCE_LABEL[fe.source]}${fe.detail ? ` ${fe.detail}` : ""}）`
     )
-    if (fe.source === "cwd" || fe.source === "self" || fe.source === "auto") {
+    if (
+      fe.source === "cwd" ||
+      fe.source === "self" ||
+      fe.source === "auto" ||
+      fe.source === "default"
+    ) {
       console.log(
         `  要固定这份路径（不带 --root 的命令也用它）：innate-fe-cli fe-root set ${fe.root}`
       )

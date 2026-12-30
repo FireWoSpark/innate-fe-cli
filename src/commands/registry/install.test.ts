@@ -10,15 +10,17 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   FE_ROOT_CONFIG_BASENAME,
-  FE_ROOT_ENV,
   collectInnateDepNames,
   ensureCliDevDependency,
   refreshInnateRanges,
   rewriteWorkspaceDeps,
   resolveConsumerDir,
+} from "./install"
+import {
+  FE_ROOT_ENV,
   resolveFeRoot,
   type ResolveFeRootIo,
-} from "./install"
+} from "../../lib/fe-base"
 
 const tmp = mkdtempSync(join(tmpdir(), "fe-cli-install-"))
 
@@ -48,11 +50,13 @@ function makeFeRoot(name: string): string {
 }
 
 /**
- * 隔离默认来源：flagRoot 给一个不存在的哨兵路径（undefined 会穿透到 peekRepoRoot，
- * 测试进程里 root.test.ts 可能已设置缓存，造成用例顺序依赖），env 置空，
+ * 隔离默认来源：flagRoot 给一个不存在的哨兵路径（--root 缺省不注入，避免依赖
+ * 测试进程里 root.test.ts 可能设置的缓存），env 置空，
  * homeDir 指向无配置文件的隔离目录，cwdDir 指向无 marker 的哨兵路径（默认 process.cwd()
  * 就是本仓根，会被"当前目录所在的基础仓"抢先命中），selfDir 同样给哨兵路径
- * （默认 import.meta.dir 就是本仓的 CLI 源码目录，会被"CLI 自己所在的基础仓"抢先命中）。
+ * （默认 import.meta.dir 就是本仓的 CLI 源码目录，会被"CLI 自己所在的基础仓"抢先命中），
+ * cliRootDir 指向无 CLI package.json 的哨兵路径（否则默认 ../innate-fe 会命中
+ * 真实机器上与 CLI 仓并排的 innate-fe 检出，用例随环境漂移）。
  * fs 不注入，走真实文件系统（用例在 tmp 里自建目录）。
  */
 function baseIo(overrides: Partial<ResolveFeRootIo> = {}): ResolveFeRootIo {
@@ -62,6 +66,7 @@ function baseIo(overrides: Partial<ResolveFeRootIo> = {}): ResolveFeRootIo {
     homeDir: isolatedHome,
     cwdDir: join(tmp, "no-cwd-root"),
     selfDir: join(tmp, "no-self-root"),
+    cliRootDir: join(tmp, "no-cli-root"),
     ...overrides,
   }
 }
@@ -112,7 +117,7 @@ describe("resolveFeRoot 定位基础仓", () => {
     expect(res.detail).toBe(join(consumer, FE_ROOT_CONFIG_BASENAME))
   })
 
-  it("当前目录所在的基础仓优先于配置文件（人就在这棵树里）", () => {
+  it("配置文件优先于当前目录（#2：显式配置先于隐式发现）", () => {
     const cwdRoot = makeFeRoot("cwd-root")
     const cfgRoot = makeFeRoot("cfg-root")
     const consumer = join(tmp, "cwd-consumer")
@@ -127,11 +132,11 @@ describe("resolveFeRoot 定位基础仓", () => {
       consumer,
       baseIo({ cwdDir: join(cwdRoot, "packages"), homeDir: home })
     )
-    expect(res.source).toBe("cwd")
-    expect(res.root).toBe(cwdRoot)
+    expect(res.source).toBe("config")
+    expect(res.root).toBe(cfgRoot)
   })
 
-  it("消费方目录所在的基础仓优先于配置文件", () => {
+  it("配置文件优先于消费方目录上溯（#2）", () => {
     const fe = makeFeRoot("consumer-fe")
     const cfgRoot = makeFeRoot("cfg-root-2")
     const home = join(tmp, "consumer-home")
@@ -143,8 +148,8 @@ describe("resolveFeRoot 定位基础仓", () => {
     const consumer = join(fe, "apps", "some-app")
     mkdirSync(consumer, { recursive: true })
     const res = resolveFeRoot(consumer, baseIo({ homeDir: home }))
-    expect(res.source).toBe("auto")
-    expect(res.root).toBe(fe)
+    expect(res.source).toBe("config")
+    expect(res.root).toBe(cfgRoot)
   })
 
   it("配置文件不是合法 JSON 时报错", () => {
@@ -235,7 +240,7 @@ describe("resolveFeRoot 定位基础仓", () => {
     expect(res.root).toBe(fe)
   })
 
-  it("都找不到时报错并提示四种途径", () => {
+  it("都找不到时报错，含尝试途径与修复建议", () => {
     // exists 只认 tmp 沙箱：机器祖先目录（如系统 Temp）残留的 plugins.registry.yaml 不影响
     expect(() =>
       resolveFeRoot(
@@ -245,6 +250,71 @@ describe("resolveFeRoot 定位基础仓", () => {
         })
       )
     ).toThrow(FE_ROOT_ENV)
+    expect(() =>
+      resolveFeRoot(
+        join(tmp, "nowhere"),
+        baseIo({
+          existsSync: (p) => p.startsWith(tmp) && existsSync(p),
+        })
+      )
+    ).toThrow("fe-root set")
+  })
+
+  it("默认 ../innate-fe：cwd / CLI 自身都没命中时按并排布局解析（#2）", () => {
+    // 布局：<tmp>/layout/cli-repo（CLI 仓库根）+ <tmp>/layout/innate-fe（基础仓）
+    const cliRoot = join(tmp, "layout", "cli-repo")
+    mkdirSync(cliRoot, { recursive: true })
+    writeFileSync(
+      join(cliRoot, "package.json"),
+      JSON.stringify({ name: "@innate/innate-fe-cli", version: "0.1.6" })
+    )
+    const fe = makeFeRoot(join("layout", "innate-fe"))
+    const res = resolveFeRoot(
+      join(tmp, "layout", "consumer"),
+      baseIo({ cliRootDir: cliRoot })
+    )
+    expect(res.source).toBe("default")
+    expect(res.root).toBe(fe)
+  })
+
+  it("配置文件优先于默认 ../innate-fe（#2 验收）", () => {
+    const cliRoot = join(tmp, "layout2", "cli-repo")
+    mkdirSync(cliRoot, { recursive: true })
+    writeFileSync(
+      join(cliRoot, "package.json"),
+      JSON.stringify({ name: "@innate/innate-fe-cli", version: "0.1.6" })
+    )
+    makeFeRoot(join("layout2", "innate-fe"))
+    const cfgRoot = makeFeRoot("cfg-over-default")
+    const home = join(tmp, "cfg-default-home")
+    mkdirSync(home, { recursive: true })
+    writeFileSync(
+      join(home, FE_ROOT_CONFIG_BASENAME),
+      JSON.stringify({ feRoot: cfgRoot })
+    )
+    const res = resolveFeRoot(
+      join(tmp, "layout2", "consumer"),
+      baseIo({ cliRootDir: cliRoot, homeDir: home })
+    )
+    expect(res.source).toBe("config")
+    expect(res.root).toBe(cfgRoot)
+  })
+
+  it("当前目录上溯优先于默认 ../innate-fe（站在哪棵树里就操作哪棵）", () => {
+    const cliRoot = join(tmp, "layout3", "cli-repo")
+    mkdirSync(cliRoot, { recursive: true })
+    writeFileSync(
+      join(cliRoot, "package.json"),
+      JSON.stringify({ name: "@innate/innate-fe-cli", version: "0.1.6" })
+    )
+    makeFeRoot(join("layout3", "innate-fe"))
+    const cwdRoot = makeFeRoot("cwd-over-default")
+    const res = resolveFeRoot(
+      join(tmp, "layout3", "consumer"),
+      baseIo({ cliRootDir: cliRoot, cwdDir: join(cwdRoot, "packages") })
+    )
+    expect(res.source).toBe("cwd")
+    expect(res.root).toBe(cwdRoot)
   })
 })
 

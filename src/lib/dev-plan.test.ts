@@ -423,7 +423,14 @@ describe("dev --dry-run（不启 vite）", () => {
         "--dry-run",
         ...extra,
       ],
-      { cwd: FIXTURE_ROOT, stdout: "pipe", stderr: "pipe" }
+      {
+        cwd: FIXTURE_ROOT,
+        stdout: "pipe",
+        stderr: "pipe",
+        // 显式钉住基础仓：子进程走真实定位链（env > 配置 > cwd > …），
+        // 机器上 ~/.innate-fe-cli.json 配了 feRoot 时会抢在 cwd 探测前命中（#2）。
+        env: { ...process.env, INNATE_FE_ROOT: FIXTURE_ROOT },
+      }
     )
     const code = await proc.exited
     const out = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`
@@ -459,7 +466,13 @@ describe("prepare --dry-run（不 build）", () => {
         "--dry-run",
         ...extra,
       ],
-      { cwd: FIXTURE_ROOT, stdout: "pipe", stderr: "pipe" }
+      {
+        cwd: FIXTURE_ROOT,
+        stdout: "pipe",
+        stderr: "pipe",
+        // 同上：钉住基础仓，避免机器配置（feRoot）劫持子进程的定位链。
+        env: { ...process.env, INNATE_FE_ROOT: FIXTURE_ROOT },
+      }
     )
     const code = await proc.exited
     const out = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`

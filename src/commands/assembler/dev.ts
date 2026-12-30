@@ -11,23 +11,23 @@ import {
   loadIframeFromProfileSelects,
   scanRepoIframePlugins,
   selectIframeRuntimeForProfile,
-} from "../lib/catalog"
+} from "../../lib/catalog"
 import {
   collectIframeDevApps,
   planDev,
   summarizeDevPlan,
   type DevPlan,
   type DevPlanItem,
-} from "../lib/dev-plan"
+} from "../../lib/dev-plan"
 import { prepareStatic } from "./prepare"
 import {
   isAllProfile,
   lookupProfile,
   shellRelForProfile,
-} from "../lib/packaging"
-import { manifestsFromFiles } from "../lib/plugin-files"
-import { loadRegistryYaml, resolveProfileName } from "../lib/registry"
-import { getRepoRoot, paths } from "../root"
+} from "../../lib/packaging"
+import { manifestsFromFiles } from "../../lib/plugin-files"
+import { loadRegistryYaml, resolveProfileName } from "../../lib/registry"
+import { getRepoRoot, paths } from "../../root"
 import { runGen } from "./gen"
 import { assertGlobalStore } from "./verify-store"
 

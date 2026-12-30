@@ -20,9 +20,9 @@ import {
   loadPackagingRegistry,
   lookupProfile,
   shellRelForProfile,
-} from "../lib/packaging"
-import { resolveProfileName, scanDomains } from "../lib/registry"
-import { getRepoRoot, paths } from "../root"
+} from "../../lib/packaging"
+import { resolveProfileName, scanDomains } from "../../lib/registry"
+import { getRepoRoot, paths } from "../../root"
 
 export interface BuildFlags {
   dryRun: boolean

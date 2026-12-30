@@ -12,21 +12,21 @@
 import { execSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, watch } from "node:fs"
 import { join, relative, resolve } from "node:path"
-import type { IframeRuntimeManifest } from "../../../packages/plugin-protocol/src/index.ts"
+import type { IframeRuntimeManifest } from "../../lib/plugin-protocol"
 import {
   applyProfile,
   isAllProfile,
   lookupProfile,
   materializeDomain,
   resolveShellAbsolute,
-} from "../lib/packaging"
+} from "../../lib/packaging"
 import {
   catalogIframePlugins,
   scanRepoIframePlugins,
   selectIframeRuntimeForProfile,
-} from "../lib/catalog"
-import { collectPluginFileArgs, manifestsFromFiles } from "../lib/plugin-files"
-import { lockfileMatchesPackaging } from "../lib/lockfile"
+} from "../../lib/catalog"
+import { collectPluginFileArgs, manifestsFromFiles } from "../../lib/plugin-files"
+import { lockfileMatchesPackaging } from "../../lib/lockfile"
 import {
   checkGenerated,
   expectedDomainIdsForCheck,
@@ -37,8 +37,8 @@ import {
   includePluginFileDomains,
   selectDomainsForProfile,
   writeGenerated,
-} from "../lib/registry"
-import { getRepoRoot, paths } from "../root"
+} from "../../lib/registry"
+import { getRepoRoot, paths } from "../../root"
 
 export function printGenUsage(code = 0): never {
   console.log(

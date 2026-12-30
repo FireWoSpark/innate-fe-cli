@@ -16,6 +16,7 @@ import {
   discoverPublishablePackages,
   discoverRootPublishables,
   ensureCliBundle,
+  findCliPackageRoot,
   latestPublishedVersion,
   mergeNpmrc,
   mergePackageMeta,
@@ -136,6 +137,25 @@ describe("可发布包发现与拓扑排序", () => {
       (p) => p.name
     )
     expect(namesNoCli).toEqual([])
+  })
+
+  it("discoverRootPublishables 把 standalone CLI 仓库根自身当作可发布包", () => {
+    const root = join(tmp, "standalone-cli")
+    writePkg(root, "", {
+      name: CLI_PACKAGE_NAME,
+      version: "0.1.6",
+      private: true,
+    })
+    const pkgs = discoverRootPublishables(root)
+    expect(pkgs.map((p) => p.name)).toEqual([CLI_PACKAGE_NAME])
+    expect(pkgs[0]?.dir).toBe(root)
+  })
+
+  it("findCliPackageRoot 从子目录向上找到 CLI 仓库根", () => {
+    const root = join(tmp, "cli-root")
+    writePkg(root, "", { name: CLI_PACKAGE_NAME, version: "0.1.6" })
+    mkdirSync(join(root, "src", "commands"), { recursive: true })
+    expect(findCliPackageRoot(join(root, "src", "commands"))).toBe(root)
   })
 
   it("ensureCliBundle：bundle 已在时静默跳过", () => {

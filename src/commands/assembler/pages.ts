@@ -19,8 +19,8 @@ import {
   parseDomainPagesRegistry,
   siteManifestFromRegistry,
   type DomainPagesRegistry,
-} from "../lib/pages-registry"
-import { extractZip } from "../lib/zip"
+} from "../../lib/pages-registry"
+import { extractZip } from "../../lib/zip"
 
 export interface PagesFlags {
   dir?: string

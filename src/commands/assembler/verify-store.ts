@@ -9,8 +9,8 @@ import {
   collectStoreIssues,
   type StoreCheckInput,
   type StoreIssue,
-} from "../lib/pnpm-store"
-import { getRepoRoot } from "../root"
+} from "../../lib/pnpm-store"
+import { getRepoRoot } from "../../root"
 
 function pnpmOutput(args: string[], cwd: string): string | undefined {
   let proc: ReturnType<typeof Bun.spawnSync>

@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { join, relative } from "node:path"
-import type { IframeRuntimeManifest } from "../../../packages/plugin-protocol/src/index.ts"
+import type { IframeRuntimeManifest } from "./plugin-protocol"
 import {
   ALL_PROFILE,
   isAllProfile,

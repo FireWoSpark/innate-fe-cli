@@ -17,7 +17,7 @@ import {
   loadIframeFromProfileSelects,
   scanRepoIframePlugins,
   selectIframeRuntimeForProfile,
-} from "../lib/catalog"
+} from "../../lib/catalog"
 import {
   collectIframeDevApps,
   findStaticDist,
@@ -25,15 +25,15 @@ import {
   STATIC_DIST_CANDIDATES,
   summarizeDevPlan,
   type DevPlan,
-} from "../lib/dev-plan"
-import { importStaticPlugin } from "../lib/import-static"
+} from "../../lib/dev-plan"
+import { importStaticPlugin } from "../../lib/import-static"
 import {
   isAllProfile,
   lookupProfile,
   shellRelForProfile,
-} from "../lib/packaging"
-import { loadRegistryYaml, resolveProfileName } from "../lib/registry"
-import { getRepoRoot, paths } from "../root"
+} from "../../lib/packaging"
+import { loadRegistryYaml, resolveProfileName } from "../../lib/registry"
+import { getRepoRoot, paths } from "../../root"
 
 export function printPrepareUsage(code = 0): never {
   console.log(`用法: innate-fe-cli prepare [--profile <name>] [--id <id>]... [--force] [--dry-run]

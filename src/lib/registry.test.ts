@@ -57,7 +57,7 @@ describe("scanDomains", () => {
     makeDomain(fixtureRoot, "not-domain", "@innate/something-else")
     mkdirSync(join(fixtureRoot, "empty-dir"), { recursive: true })
 
-    const domains = scanDomains(fixtureRoot)
+    const domains = scanDomains(fixtureRoot, fixtureRoot)
     expect(domains.map((d) => d.id)).toEqual(["beta", "alpha"])
     expect(domains[0]).toMatchObject({
       id: "beta",
@@ -70,9 +70,12 @@ describe("scanDomains", () => {
     const root2 = mkdtempSync(join(tmpdir(), "gen-registry-2-"))
     try {
       makeDomain(root2, "plain", "@innate/domain-plain", {}, false)
-      const [domain] = scanDomains(root2)
+      const [domain] = scanDomains(root2, root2)
       expect(domain.hasStyles).toBe(false)
-      const styles = generateStyles(scanDomains(root2), join(root2, "out"))
+      const styles = generateStyles(
+        scanDomains(root2, root2),
+        join(root2, "out")
+      )
       expect(styles).not.toContain("globals.css")
       expect(styles).toContain("@source")
       expect(styles).toContain("plain/src")
@@ -85,7 +88,7 @@ describe("scanDomains", () => {
 describe("generateModules / generateStyles", () => {
   it("产出打包面相对路径 import（不写包名依赖）", () => {
     makeDomain(fixtureRoot, "alpha", "@innate/domain-alpha")
-    const domains = scanDomains(fixtureRoot).filter(
+    const domains = scanDomains(fixtureRoot, fixtureRoot).filter(
       (d) => d.id === "alpha" || d.id === "beta"
     )
     const outDir = join(fixtureRoot, "out")
@@ -107,7 +110,10 @@ describe("generateModules / generateStyles", () => {
     const root3 = mkdtempSync(join(tmpdir(), "gen-registry-3-"))
     try {
       makeDomain(root3, "multi-word", "@innate/domain-multi-word")
-      const modules = generateModules(scanDomains(root3), join(root3, "out"))
+      const modules = generateModules(
+        scanDomains(root3, root3),
+        join(root3, "out")
+      )
       expect(modules).toContain("webDomain as multiWord")
     } finally {
       rmSync(root3, { recursive: true, force: true })
@@ -187,7 +193,7 @@ export const iframeManifests = [
       )
 
       const yaml = parsePackagingRegistry(ALL_YAML)
-      const domains = scanDomains(root)
+      const domains = scanDomains(root, root)
       expect(domains.map((d) => d.id).sort()).toEqual([
         "extra-keep",
         "listed-only",

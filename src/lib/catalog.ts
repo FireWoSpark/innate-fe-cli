@@ -13,7 +13,7 @@ import {
   type IframeSelect,
   type PackagingRegistryFile,
   type PluginManifest,
-} from "../../../packages/plugin-protocol/src/index.ts"
+} from "./plugin-protocol"
 import { getRepoRoot } from "../root"
 
 export interface CatalogPlugin {
